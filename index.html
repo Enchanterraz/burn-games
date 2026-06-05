@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BURN GAME — Mint</title>
+<meta name="description" content="10,000 tokens. Free mint with a 65% burn chance, or pay 0.0005 ETH for guaranteed survival. Will yours survive the fire?" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Six+Caps&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --char: #0b0807;
+  --char-2: #14100d;
+  --ash: #2a221c;
+  --ember: #ff5a1f;
+  --ember-hot: #ffa42b;
+  --blood: #b3261e;
+  --bone: #f2e8da;
+  --bone-dim: #a89a87;
+  --survive: #7dde8b;
+  --mono: 'IBM Plex Mono', monospace;
+  --display: 'Six Caps', sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { background: var(--char); }
+body {
+  font-family: var(--mono);
+  color: var(--bone);
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 110%, rgba(255,90,31,.13), transparent 60%),
+    var(--char);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+/* grain overlay */
+body::before {
+  content: "";
+  position: fixed; inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: .5;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.05'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* floating embers */
+.embers { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+.embers span {
+  position: absolute;
+  bottom: -10px;
+  width: 3px; height: 3px;
+  border-radius: 50%;
+  background: var(--ember-hot);
+  box-shadow: 0 0 6px 1px var(--ember);
+  opacity: 0;
+  animation: rise linear infinite;
+}
+@keyframes rise {
+  0%   { transform: translate(0, 0) scale(1); opacity: 0; }
+  8%   { opacity: .9; }
+  100% { transform: translate(var(--drift), -105vh) scale(.2); opacity: 0; }
+}
+
+.wrap { position: relative; z-index: 3; max-width: 1060px; margin: 0 auto; padding: 0 24px 120px; }
+
+/* ── topbar ── */
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--ash);
+  font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+}
+.topbar .brand { color: var(--ember); font-weight: 700; }
+.pill {
+  border: 1px solid var(--ash);
+  padding: 9px 16px;
+  background: transparent;
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .2s, color .2s, background .2s;
+}
+.pill:hover { border-color: var(--ember); color: var(--ember); }
+.pill.connected { border-color: var(--ash); color: var(--bone-dim); cursor: default; }
+
+/* ── hero ── */
+.hero { padding: 64px 0 24px; text-align: center; }
+h1 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(110px, 24vw, 280px);
+  line-height: .85;
+  letter-spacing: .02em;
+  color: var(--bone);
+  text-shadow: 0 0 80px rgba(255,90,31,.25);
+  user-select: none;
+}
+h1 .lit {
+  color: var(--ember);
+  animation: flicker 3.4s infinite;
+  text-shadow: 0 0 30px rgba(255,90,31,.6), 0 0 90px rgba(255,90,31,.35);
+}
+@keyframes flicker {
+  0%, 100% { opacity: 1; }
+  41% { opacity: 1; } 42% { opacity: .72; } 43% { opacity: 1; }
+  61% { opacity: 1; } 62% { opacity: .85; } 64% { opacity: 1; }
+  87% { opacity: 1; } 88% { opacity: .66; } 90% { opacity: 1; }
+}
+.tagline {
+  margin-top: 18px;
+  color: var(--bone-dim);
+  font-size: 13px; letter-spacing: .22em; text-transform: uppercase;
+}
+.tagline b { color: var(--ember-hot); font-weight: 500; }
+
+/* paused banner */
+.paused-banner {
+  display: none;
+  margin: 28px auto 0; max-width: 560px;
+  border: 1px dashed var(--blood);
+  color: #ff8a80;
+  padding: 12px 18px;
+  font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+  text-align: center;
+}
+.paused-banner.show { display: block; }
+
+/* ── stats strip ── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--ash);
+  margin: 56px 0 0;
+  background: rgba(20,16,13,.6);
+  backdrop-filter: blur(4px);
+}
+.stat { padding: 22px 18px; border-right: 1px solid var(--ash); }
+.stat:last-child { border-right: none; }
+.stat .label { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--bone-dim); }
+.stat .value {
+  font-family: var(--display);
+  font-size: 56px; line-height: 1;
+  margin-top: 8px;
+  color: var(--bone);
+}
+.stat .value.ember { color: var(--ember); }
+.stat .value.green { color: var(--survive); }
+.progress { grid-column: 1 / -1; border-top: 1px solid var(--ash); padding: 14px 18px; }
+.bar { height: 6px; background: var(--ash); position: relative; overflow: hidden; }
+.bar i {
+  position: absolute; inset: 0 auto 0 0; width: 0%;
+  background: linear-gradient(90deg, var(--blood), var(--ember), var(--ember-hot));
+  transition: width 1.2s cubic-bezier(.2,.8,.2,1);
+}
+.progress .label { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--bone-dim); margin-top: 8px; }
+
+/* ── mint cards ── */
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  margin-top: 64px;
+}
+.card {
+  border: 1px solid var(--ash);
+  background: var(--char-2);
+  padding: 36px 32px 32px;
+  position: relative;
+  transition: border-color .25s, transform .25s;
+}
+.card:hover { border-color: rgba(255,90,31,.45); transform: translateY(-3px); }
+.card .corner {
+  position: absolute; top: -1px; left: -1px;
+  background: var(--ember); color: var(--char);
+  font-size: 10px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase;
+  padding: 5px 12px;
+}
+.card.safe .corner { background: var(--bone); }
+.card h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 72px; line-height: .9;
+  margin: 18px 0 6px;
+}
+.card.risk h2 { color: var(--ember); }
+.card .sub { font-size: 12px; color: var(--bone-dim); letter-spacing: .08em; line-height: 1.8; min-height: 66px; }
+.card .sub b { color: var(--bone); font-weight: 500; }
+.odds {
+  display: flex; gap: 0; margin: 22px 0;
+  border: 1px solid var(--ash);
+  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; text-align: center;
+}
+.odds div { padding: 10px 4px; }
+.odds .burn { width: 65%; background: rgba(179,38,30,.18); color: #ff8a80; border-right: 1px solid var(--ash); }
+.odds .live { width: 35%; background: rgba(125,222,139,.08); color: var(--survive); }
+.qty {
+  display: flex; align-items: center; gap: 0;
+  border: 1px solid var(--ash);
+  margin: 22px 0;
+  user-select: none;
+}
+.qty button {
+  width: 56px; height: 52px;
+  background: transparent; border: none;
+  color: var(--bone); font-family: var(--mono); font-size: 20px;
+  cursor: pointer;
+}
+.qty button:hover:not(:disabled) { color: var(--ember); }
+.qty button:disabled { color: var(--ash); cursor: not-allowed; }
+.qty .num {
+  flex: 1; text-align: center;
+  font-family: var(--display); font-size: 40px;
+  border-left: 1px solid var(--ash); border-right: 1px solid var(--ash);
+  line-height: 52px;
+}
+.cost { font-size: 12px; color: var(--bone-dim); letter-spacing: .1em; margin-bottom: 22px; }
+.cost b { color: var(--ember-hot); font-weight: 500; }
+
+.btn {
+  width: 100%;
+  padding: 18px;
+  font-family: var(--mono); font-weight: 700;
+  font-size: 14px; letter-spacing: .22em; text-transform: uppercase;
+  cursor: pointer;
+  border: none;
+  position: relative;
+  transition: filter .2s, transform .1s;
+}
+.btn:active:not(:disabled) { transform: scale(.985); }
+.btn:disabled { opacity: .35; cursor: not-allowed; }
+.btn-risk {
+  background: linear-gradient(135deg, var(--blood), var(--ember));
+  color: var(--bone);
+  box-shadow: 0 0 40px rgba(255,90,31,.25);
+}
+.btn-risk:hover:not(:disabled) { filter: brightness(1.15); }
+.btn-safe { background: var(--bone); color: var(--char); }
+.btn-safe:hover:not(:disabled) { filter: brightness(1.08); }
+
+.wallet-note {
+  margin-top: 16px;
+  font-size: 11px; color: var(--bone-dim); letter-spacing: .1em;
+  text-align: center; min-height: 16px;
+}
+.wallet-note .err { color: #ff8a80; }
+
+/* ── how it works ── */
+.rules { margin-top: 90px; border-top: 1px solid var(--ash); padding-top: 40px; }
+.rules h3 { font-family: var(--display); font-weight: 400; font-size: 54px; color: var(--bone); margin-bottom: 24px; }
+.rules ol { list-style: none; counter-reset: r; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.rules li { counter-increment: r; font-size: 12px; line-height: 1.9; color: var(--bone-dim); }
+.rules li::before {
+  content: "0" counter(r);
+  display: block;
+  font-family: var(--display);
+  font-size: 40px; color: var(--ember);
+  margin-bottom: 8px;
+}
+.rules li b { color: var(--bone); font-weight: 500; }
+
+footer {
+  margin-top: 90px;
+  border-top: 1px solid var(--ash);
+  padding-top: 24px;
+  display: flex; justify-content: space-between;
+  font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--bone-dim);
+}
+footer a { color: var(--bone-dim); text-decoration: none; border-bottom: 1px dotted var(--ash); }
+footer a:hover { color: var(--ember); }
+.foot-links { display: flex; gap: 22px; }
+.top-links { display: flex; align-items: center; gap: 18px; }
+.top-links a {
+  color: var(--bone-dim); text-decoration: none;
+  font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+  transition: color .2s;
+}
+.top-links a:hover { color: var(--ember); }
+
+/* ── reveal overlay ── */
+.overlay {
+  position: fixed; inset: 0; z-index: 50;
+  display: none;
+  align-items: center; justify-content: center;
+  background: rgba(7,5,4,.94);
+  backdrop-filter: blur(6px);
+}
+.overlay.show { display: flex; }
+.reveal { text-align: center; max-width: 90vw; }
+.reveal .status {
+  font-family: var(--display);
+  font-size: clamp(80px, 18vw, 200px);
+  line-height: .9;
+}
+.reveal.rolling .status { color: var(--ember-hot); animation: rollPulse 1s infinite; }
+@keyframes rollPulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+.reveal.survived .status { color: var(--survive); text-shadow: 0 0 60px rgba(125,222,139,.4); animation: slamIn .5s cubic-bezier(.2,1.4,.3,1); }
+.reveal.burned .status { color: var(--ember); text-shadow: 0 0 80px rgba(255,90,31,.6); animation: slamIn .5s cubic-bezier(.2,1.4,.3,1); }
+@keyframes slamIn { 0% { transform: scale(2.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.reveal .detail { margin-top: 18px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--bone-dim); }
+.reveal .detail b { color: var(--bone); }
+.reveal .close-btn {
+  margin-top: 36px;
+  background: transparent; border: 1px solid var(--ash);
+  color: var(--bone); font-family: var(--mono);
+  font-size: 12px; letter-spacing: .2em; text-transform: uppercase;
+  padding: 14px 32px; cursor: pointer;
+}
+.reveal .close-btn:hover { border-color: var(--ember); color: var(--ember); }
+
+/* toast */
+.toast {
+  position: fixed; bottom: 24px; left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  z-index: 60;
+  background: var(--char-2);
+  border: 1px solid var(--ash);
+  color: var(--bone);
+  font-size: 12px; letter-spacing: .08em;
+  padding: 14px 22px;
+  opacity: 0; pointer-events: none;
+  transition: opacity .3s, transform .3s;
+  max-width: 86vw;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.error { border-color: var(--blood); color: #ff8a80; }
+
+@media (max-width: 820px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stat:nth-child(2) { border-right: none; }
+  .stat:nth-child(1), .stat:nth-child(2) { border-bottom: 1px solid var(--ash); }
+  .cards { grid-template-columns: 1fr; }
+  .rules ol { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="embers" id="embers"></div>
+
+<div class="wrap">
+  <div class="topbar">
+    <span class="brand">BURN&nbsp;GAME</span>
+    <span class="top-links">
+      <a href="https://x.com/iDevCreates" target="_blank" rel="noopener" title="Follow on X">𝕏</a>
+      <a href="https://opensea.io/collection/burn-game" target="_blank" rel="noopener">OpenSea</a>
+      <button class="pill" id="connectBtn">Connect Wallet</button>
+    </span>
+  </div>
+
+  <section class="hero">
+    <h1>BURN<br/><span class="lit">GAME</span></h1>
+    <p class="tagline">10,000 tokens &nbsp;·&nbsp; <b>65% burn on free mint</b> &nbsp;·&nbsp; survival for 0.0005 ETH</p>
+    <div class="paused-banner" id="pausedBanner">⏸ Minting is currently paused by the team — check back soon</div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Minted</div><div class="value" id="statMinted">—</div></div>
+    <div class="stat"><div class="label">Burned</div><div class="value ember" id="statBurned">—</div></div>
+    <div class="stat"><div class="label">Survived</div><div class="value green" id="statSurvived">—</div></div>
+    <div class="stat"><div class="label">Remaining</div><div class="value" id="statRemaining">—</div></div>
+    <div class="progress">
+      <div class="bar"><i id="progressFill"></i></div>
+      <div class="label"><span id="progressPct">0% minted</span><span>MAX 10,000</span></div>
+    </div>
+  </section>
+
+  <section class="cards">
+    <!-- FREE MINT -->
+    <div class="card risk">
+      <span class="corner">High Risk</span>
+      <h2>Free Mint</h2>
+      <p class="sub">Costs nothing but gas. The contract rolls the dice the moment you mint — <b>65% chance your token is incinerated on the spot.</b> One roll per transaction. Counts toward your 5-per-wallet cap.</p>
+      <div class="odds">
+        <div class="burn">65% Burned</div>
+        <div class="live">35% Survive</div>
+      </div>
+      <button class="btn btn-risk" id="freeMintBtn" disabled>Tempt Fate</button>
+      <p class="wallet-note" id="freeNote">Connect wallet to play</p>
+    </div>
+
+    <!-- PAID MINT -->
+    <div class="card safe">
+      <span class="corner">Guaranteed</span>
+      <h2>Paid Mint</h2>
+      <p class="sub">No dice, no fire. Pay <b>0.0005 ETH per token</b> and every one survives, guaranteed. Mint up to your remaining wallet allowance in a single transaction.</p>
+      <div class="qty">
+        <button id="qtyMinus">−</button>
+        <span class="num" id="qtyNum">1</span>
+        <button id="qtyPlus">+</button>
+      </div>
+      <p class="cost">Total: <b id="costEth">0.0005 ETH</b> + gas</p>
+      <button class="btn btn-safe" id="paidMintBtn" disabled>Mint Safely</button>
+      <p class="wallet-note" id="paidNote">Connect wallet to mint</p>
+    </div>
+  </section>
+
+  <section class="rules">
+    <h3>How it works</h3>
+    <ol>
+      <li><b>Connect</b> your wallet on Ethereum Mainnet. Every wallet gets a hard cap of <b>5 mints total</b>, free and paid combined.</li>
+      <li><b>Choose your fate.</b> Free mint rolls a 65% burn chance fully on-chain. Paid mint (0.0005 ETH each) skips the roll entirely.</li>
+      <li><b>Survivors stay.</b> Burned tokens are destroyed forever and counted on the board above. Survivors are normal ERC-721A tokens — hold, flex, or trade them.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <span>BURN GAME · ERC-721A</span>
+    <span class="foot-links">
+      <a href="https://x.com/iDevCreates" target="_blank" rel="noopener">X / @iDevCreates ↗</a>
+      <a href="https://opensea.io/collection/burn-game" target="_blank" rel="noopener">OpenSea ↗</a>
+      <a id="contractLink" href="#" target="_blank" rel="noopener">Contract ↗</a>
+    </span>
+  </footer>
+</div>
+
+<!-- reveal overlay -->
+<div class="overlay" id="overlay">
+  <div class="reveal rolling" id="reveal">
+    <div class="status" id="revealStatus">ROLLING…</div>
+    <p class="detail" id="revealDetail">The chain is deciding your fate</p>
+    <button class="close-btn" id="revealClose" style="display:none">Back to the fire</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+<script>
+"use strict";
+
+/* ───────────────────────── config ───────────────────────── */
+const CONTRACT_ADDRESS = "0xbbE8AD5e39a6221E49F1c103E064cd173cd8C35B";
+const CHAIN_ID = 1n;                       // Ethereum Mainnet
+const CHAIN_ID_HEX = "0x1";
+const READ_RPC = "https://ethereum-rpc.publicnode.com";
+const MAX_PER_WALLET = 5;
+const MAX_SUPPLY = 10000;
+const PRICE_ETH = "0.0005";
+
+const ABI = [
+  "function freeMint() external",
+  "function mint(uint256 amount) external payable",
+  "function mintPaused() view returns (bool)",
+  "function burnStats() view returns (uint256 minted, uint256 burned, uint256 survived, uint256 circulating)",
+  "function walletInfo(address wallet) view returns (uint256 totalMints, uint256 freeMints, uint256 paidMints, uint256 remaining)",
+  "function remainingSupply() view returns (uint256)",
+  "event FreeMintResult(address indexed minter, uint256 indexed tokenId, bool survived)"
+];
+
+/* ───────────────────────── state ───────────────────────── */
+const readProvider = new ethers.JsonRpcProvider(READ_RPC);
+const readContract = new ethers.Contract(CONTRACT_ADDRESS, ABI, readProvider);
+let browserProvider = null;
+let signer = null;
+let account = null;
+let paused = false;
+let walletRemaining = MAX_PER_WALLET;
+let qty = 1;
+
+/* ───────────────────────── dom ───────────────────────── */
+const $ = (id) => document.getElementById(id);
+$("contractLink").href = `https://etherscan.io/address/${CONTRACT_ADDRESS}`;
+
+/* embers */
+(() => {
+  const box = $("embers");
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement("span");
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.setProperty("--drift", (Math.random() * 160 - 80) + "px");
+    s.style.animationDuration = (6 + Math.random() * 9) + "s";
+    s.style.animationDelay = (Math.random() * 10) + "s";
+    box.appendChild(s);
+  }
+})();
+
+/* toast */
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.toggle("error", isError);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 5200);
+}
+
+function friendlyError(e) {
+  const m = (e?.shortMessage || e?.message || "").toLowerCase();
+  if (e?.code === "ACTION_REJECTED" || m.includes("user rejected")) return "Transaction rejected in wallet.";
+  if (m.includes("mintpaused")) return "Minting is paused right now.";
+  if (m.includes("exceedswalletlimit")) return "You've hit the 5-per-wallet limit.";
+  if (m.includes("soldout")) return "Sold out — no supply remaining.";
+  if (m.includes("insufficientpayment")) return "Not enough ETH sent for that amount.";
+  if (m.includes("insufficient funds")) return "Insufficient ETH balance for mint + gas.";
+  return e?.shortMessage || "Transaction failed. Check your wallet and try again.";
+}
+
+/* ───────────────────────── stats ───────────────────────── */
+async function refreshStats() {
+  try {
+    const [stats, remaining, isPaused] = await Promise.all([
+      readContract.burnStats(),
+      readContract.remainingSupply(),
+      readContract.mintPaused()
+    ]);
+    const minted = Number(stats[0]), burned = Number(stats[1]), survived = Number(stats[2]);
+    $("statMinted").textContent = minted.toLocaleString();
+    $("statBurned").textContent = burned.toLocaleString();
+    $("statSurvived").textContent = survived.toLocaleString();
+    $("statRemaining").textContent = Number(remaining).toLocaleString();
+    const pct = Math.min(100, (minted / MAX_SUPPLY) * 100);
+    $("progressFill").style.width = pct + "%";
+    $("progressPct").textContent = pct.toFixed(1) + "% minted";
+    paused = isPaused;
+    $("pausedBanner").classList.toggle("show", paused);
+    updateButtons();
+  } catch (err) {
+    console.error("stats refresh failed", err);
+  }
+}
+
+async function refreshWallet() {
+  if (!account) return;
+  try {
+    const info = await readContract.walletInfo(account);
+    walletRemaining = Number(info[3]);
+    const used = Number(info[0]);
+    const note = walletRemaining > 0
+      ? `${used}/${MAX_PER_WALLET} mints used · ${walletRemaining} left`
+      : `Wallet limit reached (${MAX_PER_WALLET}/${MAX_PER_WALLET})`;
+    $("freeNote").textContent = note;
+    $("paidNote").textContent = note;
+    if (qty > walletRemaining) { qty = Math.max(1, walletRemaining); renderQty(); }
+    updateButtons();
+  } catch (err) {
+    console.error("wallet refresh failed", err);
+  }
+}
+
+/* ───────────────────────── qty ───────────────────────── */
+function renderQty() {
+  $("qtyNum").textContent = qty;
+  $("costEth").textContent = (qty * parseFloat(PRICE_ETH)).toFixed(4).replace(/0+$/,"").replace(/\.$/,"") + " ETH";
+  $("qtyMinus").disabled = qty <= 1;
+  $("qtyPlus").disabled = qty >= Math.max(1, walletRemaining);
+}
+$("qtyMinus").onclick = () => { if (qty > 1) { qty--; renderQty(); } };
+$("qtyPlus").onclick = () => { if (qty < walletRemaining) { qty++; renderQty(); } };
+
+function updateButtons() {
+  const ready = !!signer && !paused && walletRemaining > 0;
+  $("freeMintBtn").disabled = !ready;
+  $("paidMintBtn").disabled = !ready;
+  if (paused && signer) {
+    $("freeNote").innerHTML = '<span class="err">Minting paused</span>';
+    $("paidNote").innerHTML = '<span class="err">Minting paused</span>';
+  }
+}
+
+/* ───────────────────────── wallet ───────────────────────── */
+async function ensureChain() {
+  const net = await browserProvider.getNetwork();
+  if (net.chainId === CHAIN_ID) return true;
+  try {
+    await window.ethereum.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: CHAIN_ID_HEX }]
+    });
+    browserProvider = new ethers.BrowserProvider(window.ethereum);
+    return true;
+  } catch {
+    toast("Please switch your wallet to Ethereum Mainnet.", true);
+    return false;
+  }
+}
+
+async function connect() {
+  if (!window.ethereum) {
+    toast("No wallet detected. Install MetaMask or open this page in your wallet's browser.", true);
+    return;
+  }
+  try {
+    browserProvider = new ethers.BrowserProvider(window.ethereum);
+    await browserProvider.send("eth_requestAccounts", []);
+    if (!(await ensureChain())) return;
+    signer = await browserProvider.getSigner();
+    account = await signer.getAddress();
+    const btn = $("connectBtn");
+    btn.textContent = account.slice(0, 6) + "…" + account.slice(-4);
+    btn.classList.add("connected");
+    await refreshWallet();
+    updateButtons();
+  } catch (err) {
+    toast(friendlyError(err), true);
+  }
+}
+$("connectBtn").onclick = () => { if (!account) connect(); };
+
+if (window.ethereum) {
+  window.ethereum.on?.("accountsChanged", () => location.reload());
+  window.ethereum.on?.("chainChanged", () => location.reload());
+}
+
+/* ───────────────────────── reveal overlay ───────────────────────── */
+function showRolling() {
+  const r = $("reveal");
+  r.className = "reveal rolling";
+  $("revealStatus").textContent = "ROLLING…";
+  $("revealDetail").textContent = "The chain is deciding your fate";
+  $("revealClose").style.display = "none";
+  $("overlay").classList.add("show");
+}
+function showResult(survived, tokenId) {
+  const r = $("reveal");
+  r.className = "reveal " + (survived ? "survived" : "burned");
+  $("revealStatus").textContent = survived ? "SURVIVED" : "BURNED";
+  $("revealDetail").innerHTML = survived
+    ? `Token <b>#${tokenId}</b> made it through the fire. <a href="https://opensea.io/assets/ethereum/${CONTRACT_ADDRESS}/${tokenId}" target="_blank" rel="noopener" style="color:var(--survive)">View it on OpenSea ↗</a>`
+    : `Token <b>#${tokenId}</b> was incinerated on-chain. The fire shows no mercy.`;
+  $("revealClose").style.display = "inline-block";
+}
+function hideOverlay() { $("overlay").classList.remove("show"); }
+$("revealClose").onclick = hideOverlay;
+
+/* ───────────────────────── mint actions ───────────────────────── */
+async function freeMint() {
+  if (!signer) return;
+  const btn = $("freeMintBtn");
+  btn.disabled = true; btn.textContent = "Confirm in wallet…";
+  try {
+    const c = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+    const tx = await c.freeMint();
+    showRolling();
+    const receipt = await tx.wait();
+    // parse FreeMintResult event from the receipt
+    let survived = null, tokenId = null;
+    for (const log of receipt.logs) {
+      try {
+        const parsed = c.interface.parseLog({ topics: log.topics, data: log.data });
+        if (parsed?.name === "FreeMintResult") {
+          survived = parsed.args.survived;
+          tokenId = parsed.args.tokenId.toString();
+          break;
+        }
+      } catch { /* not our event */ }
+    }
+    if (survived === null) { hideOverlay(); toast("Mint confirmed — check your wallet for the result."); }
+    else showResult(survived, tokenId);
+    refreshStats(); refreshWallet();
+  } catch (err) {
+    hideOverlay();
+    toast(friendlyError(err), true);
+  } finally {
+    btn.textContent = "Tempt Fate";
+    updateButtons();
+  }
+}
+
+async function paidMint() {
+  if (!signer) return;
+  const btn = $("paidMintBtn");
+  btn.disabled = true; btn.textContent = "Confirm in wallet…";
+  try {
+    const c = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+    const value = ethers.parseEther(PRICE_ETH) * BigInt(qty);
+    const tx = await c.mint(qty, { value });
+    btn.textContent = "Minting…";
+    await tx.wait();
+    toast(`✓ Minted ${qty} token${qty > 1 ? "s" : ""} — guaranteed survivors.`);
+    refreshStats(); refreshWallet();
+  } catch (err) {
+    toast(friendlyError(err), true);
+  } finally {
+    btn.textContent = "Mint Safely";
+    updateButtons();
+  }
+}
+
+$("freeMintBtn").onclick = freeMint;
+$("paidMintBtn").onclick = paidMint;
+
+/* ───────────────────────── boot ───────────────────────── */
+renderQty();
+refreshStats();
+setInterval(refreshStats, 30000);
+</script>
+</body>
+</html>
